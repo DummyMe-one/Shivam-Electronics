@@ -18,15 +18,15 @@ interface SiteSettings {
 }
 
 const defaultSettings: SiteSettings = {
-  siteName: 'Mimiko Studio',
-  siteTagline: 'Crafted to Adorn. Designed to Remember.',
+  siteName: 'Shivam Electronics',
+  siteTagline: 'Thoughtful technology for better living.',
   logoUrl: '',
   logoDarkUrl: '',
   faviconUrl: '',
-  contactEmail: 'hello@mimikostudio.com',
+  contactEmail: '',
   contactPhone: '',
   contactWhatsapp: '',
-  instagramUrl: 'https://instagram.com/mimikostudio',
+  instagramUrl: '',
   facebookUrl: '',
   youtubeUrl: '',
   pinterestUrl: '',

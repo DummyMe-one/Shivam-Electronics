@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, AlertCircle, Copy, ExternalLink } from 'lucide-react';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 
 export default function SetupGuide() {
+  const { user, role } = useAuth();
   const [checks, setChecks] = useState({
     envConfigured: false,
     tablesExist: false,
@@ -14,7 +16,7 @@ export default function SetupGuide() {
 
   useEffect(() => {
     checkSetup();
-  }, []);
+  }, [user, role]);
 
   const checkSetup = async () => {
     const envOk = isSupabaseConfigured();
@@ -26,7 +28,7 @@ export default function SetupGuide() {
     if (envOk) {
       // Check if tables exist
       try {
-        const { error } = await supabase.from('collections').select('id').limit(1);
+        const { error } = await supabase.from('products').select('id').limit(1);
         tablesOk = !error;
       } catch (e) {
         tablesOk = false;
@@ -34,15 +36,13 @@ export default function SetupGuide() {
 
       // Check if storage bucket exists
       try {
-        const { data, error } = await supabase.storage.getBucket('designs');
+        const { data, error } = await supabase.storage.getBucket('products');
         storageOk = !error && data !== null;
       } catch (e) {
         storageOk = false;
       }
 
-      // Check if current user is authenticated
-      const { data: { user } } = await supabase.auth.getUser();
-      userOk = user !== null;
+      userOk = Boolean(user && role);
     }
 
     setChecks({
@@ -89,7 +89,7 @@ export default function SetupGuide() {
             </h2>
             <p className="text-sm text-taupe">
               {allComplete 
-                ? 'You can now manage designs, view bookings, and handle inquiries.'
+                ? 'You can now manage the catalog and handle customer inquiries.'
                 : 'Complete the steps below to fully configure your admin panel.'}
             </p>
           </div>
@@ -139,7 +139,7 @@ export default function SetupGuide() {
                 Database Schema {checks.tablesExist && '✓'}
               </h3>
               <p className="text-sm text-taupe mb-4">
-                Run the SQL schema to create all tables, policies, and default collections.
+                Apply the catalog and commerce SQL files to create the tables and access policies.
               </p>
               
               {checks.tablesExist ? (
@@ -157,7 +157,7 @@ export default function SetupGuide() {
                       <li>
                         Go to{' '}
                         <a 
-                          href="https://supabase.com/dashboard/project/gnojncipluesigzwonch/sql" 
+                          href="https://supabase.com/dashboard"
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="text-muted-gold underline inline-flex items-center gap-1"
@@ -166,8 +166,8 @@ export default function SetupGuide() {
                         </a>
                       </li>
                       <li>Click "New Query"</li>
-                      <li>Copy the SQL from <code className="bg-white px-1.5 py-0.5 rounded text-xs">supabase/schema.sql</code></li>
-                      <li>Paste it into the editor and click "Run"</li>
+                      <li>Run <code className="bg-white px-1.5 py-0.5 rounded text-xs">supabase/electronics-schema.sql</code> and <code className="bg-white px-1.5 py-0.5 rounded text-xs">supabase/rbac-schema.sql</code></li>
+                      <li>Then run <code className="bg-white px-1.5 py-0.5 rounded text-xs">supabase/migrations/202611300001_commerce.sql</code></li>
                       <li>Wait for it to complete (should take ~10 seconds)</li>
                     </ol>
                   </div>
@@ -190,17 +190,17 @@ export default function SetupGuide() {
                 Storage Bucket {checks.storageBucket && '✓'}
               </h3>
               <p className="text-sm text-taupe mb-4">
-                Create a storage bucket for product images.
+                The catalog schema creates the public products image bucket.
               </p>
               
               {checks.storageBucket ? (
                 <div className="bg-green-50 border border-green-200 p-3 rounded text-sm text-green-800">
-                  ✅ Storage bucket "designs" exists
+                  ✅ Storage bucket "products" exists
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="bg-red-50 border border-red-200 p-3 rounded text-sm text-red-800">
-                    ❌ Storage bucket "designs" not found
+                    ❌ Storage bucket "products" not found
                   </div>
                   <div className="bg-cream/50 p-4 rounded">
                     <p className="text-sm font-medium text-espresso mb-2">How to fix:</p>
@@ -208,7 +208,7 @@ export default function SetupGuide() {
                       <li>
                         Go to{' '}
                         <a 
-                          href="https://supabase.com/dashboard/project/gnojncipluesigzwonch/storage" 
+                          href="https://supabase.com/dashboard"
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="text-muted-gold underline inline-flex items-center gap-1"
@@ -217,7 +217,7 @@ export default function SetupGuide() {
                         </a>
                       </li>
                       <li>Click "New bucket"</li>
-                      <li>Name: <code className="bg-white px-1.5 py-0.5 rounded text-xs">designs</code></li>
+                      <li>Name: <code className="bg-white px-1.5 py-0.5 rounded text-xs">products</code></li>
                       <li>Toggle <strong>"Public bucket"</strong> ON</li>
                       <li>Click "Create bucket"</li>
                     </ol>
@@ -241,7 +241,7 @@ export default function SetupGuide() {
                 Admin User {checks.adminUser && '✓'}
               </h3>
               <p className="text-sm text-taupe mb-4">
-                Create an admin user to access the dashboard.
+                Create a staff user and assign an authorized role; customer accounts are never promoted automatically.
               </p>
               
               {checks.adminUser ? (
@@ -259,7 +259,7 @@ export default function SetupGuide() {
                       <li>
                         Go to{' '}
                         <a 
-                          href="https://supabase.com/dashboard/project/gnojncipluesigzwonch/auth/users" 
+                          href="https://supabase.com/dashboard" 
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="text-muted-gold underline inline-flex items-center gap-1"
@@ -267,10 +267,9 @@ export default function SetupGuide() {
                           Supabase Authentication <ExternalLink size={12} />
                         </a>
                       </li>
-                      <li>Click "Add user" → "Create new user"</li>
-                      <li>Enter your email and choose a password</li>
-                      <li>✅ Check <strong>"Auto Confirm User"</strong></li>
-                      <li>Click "Create user"</li>
+                      <li>Create the staff account in Supabase Authentication</li>
+                      <li>Grant <code className="bg-white px-1.5 py-0.5 rounded text-xs">SUPER_ADMIN</code> to the intended staff user from the Supabase SQL Editor</li>
+                      <li>Use the role-assignment SQL documented in <code className="bg-white px-1.5 py-0.5 rounded text-xs">README.md</code></li>
                       <li>Then login at <a href="#/admin/login" className="text-muted-gold underline">/#/admin/login</a></li>
                     </ol>
                   </div>

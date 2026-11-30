@@ -11,14 +11,11 @@ export interface UserProfile {
   status: 'ACTIVE' | 'INVITED' | 'SUSPENDED' | 'DISABLED';
 }
 
-const isTableMissingError = (error: any): boolean => {
+const isTableMissingError = (error: { code?: string; message?: string } | null): boolean => {
   if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return msg.includes('does not exist') || 
-         msg.includes('could not find') || 
-         msg.includes('relation') ||
-         msg.includes('schema cache') ||
-         msg.includes('table');
+  if (error.code === '42P01' || error.code === 'PGRST204' || error.code === 'PGRST205') return true;
+  const message = (error.message ?? '').toLowerCase();
+  return message.includes('does not exist') || message.includes('could not find the table');
 };
 
 export const usersApi = {
@@ -34,71 +31,46 @@ export const usersApi = {
         return { success: false, error: 'Not authenticated' };
       }
 
-      // Try to get user profile from users table
       const { data: profile, error: profileError } = await supabase
         .from('users')
         .select(`id, email, name, status, roles(id, name)`)
         .eq('id', user.id)
         .single();
 
-      // If users table doesn't exist, return default profile
       if (profileError) {
         if (isTableMissingError(profileError)) {
-          // Table doesn't exist - user gets SUPER_ADMIN by default (first user)
           return {
             success: true,
             data: {
               id: user.id,
               email: user.email || '',
               name: null,
-              role: 'SUPER_ADMIN',
-              permissions: ROLE_PERMISSIONS.SUPER_ADMIN,
+              role: null,
+              permissions: [],
               status: 'ACTIVE',
             },
           };
         }
-        
-        // User doesn't exist in users table yet - create with SUPER_ADMIN role
-        const { error: insertError } = await supabase
-          .from('users')
-          .insert({
-            id: user.id,
-            email: user.email,
-            status: 'ACTIVE',
-          });
-
-        if (insertError) {
-          if (isTableMissingError(insertError)) {
-            return {
-              success: true,
-              data: {
-                id: user.id,
-                email: user.email || '',
-                name: null,
-                role: 'SUPER_ADMIN',
-                permissions: ROLE_PERMISSIONS.SUPER_ADMIN,
-                status: 'ACTIVE',
-              },
-            };
-          }
-          return { success: false, error: insertError.message };
+        if (profileError.code !== 'PGRST116') {
+          return { success: false, error: profileError.message };
         }
-
         return {
           success: true,
           data: {
             id: user.id,
             email: user.email || '',
-            name: null,
-            role: 'SUPER_ADMIN',
-            permissions: ROLE_PERMISSIONS.SUPER_ADMIN,
+            name: user.user_metadata?.full_name ?? null,
+            role: null,
+            permissions: [],
             status: 'ACTIVE',
           },
         };
       }
 
-      const role = (profile as any).roles?.[0]?.name as Role || 'SUPER_ADMIN';
-      const permissions = ROLE_PERMISSIONS[role] || ROLE_PERMISSIONS.SUPER_ADMIN;
+      const roleRelation = (profile as { roles?: { name?: string } | { name?: string }[] | null }).roles;
+      const roleName = Array.isArray(roleRelation) ? roleRelation[0]?.name : roleRelation?.name;
+      const status = profile.status as UserProfile['status'];
+      const role = status === 'ACTIVE' && roleName && roleName in ROLE_PERMISSIONS ? roleName as Role : null;
 
       return {
         success: true,
@@ -107,8 +79,8 @@ export const usersApi = {
           email: profile.email,
           name: profile.name,
           role,
-          permissions,
-          status: profile.status as any,
+          permissions: role ? ROLE_PERMISSIONS[role] : [],
+          status,
         },
       };
     } catch (error: any) {
