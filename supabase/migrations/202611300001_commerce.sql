@@ -35,6 +35,27 @@ $$;
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
 
+CREATE OR REPLACE FUNCTION public.is_super_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+SET row_security = off
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.users AS u
+    JOIN public.roles AS r ON r.id = u.role_id
+    WHERE u.id = auth.uid()
+      AND u.status = 'ACTIVE'
+      AND r.name = 'SUPER_ADMIN'
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_super_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_super_admin() TO authenticated;
+
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name text,
@@ -222,6 +243,17 @@ CREATE TRIGGER create_customer_profile_after_signup
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.create_customer_profile();
 
+INSERT INTO public.profiles (id, full_name)
+SELECT id, NULLIF(raw_user_meta_data ->> 'full_name', '')
+FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.users (id, email, name, status)
+SELECT id, email, NULLIF(raw_user_meta_data ->> 'full_name', ''), 'ACTIVE'
+FROM auth.users
+WHERE email IS NOT NULL
+ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email;
+
 CREATE OR REPLACE FUNCTION public.place_order(
   p_items jsonb,
   p_shipping_address jsonb,
@@ -304,7 +336,10 @@ BEGIN
       FROM public.product_variants
       WHERE id = v_variant_id AND product_id = v_product_id AND is_active
       FOR UPDATE;
-      IF NOT FOUND OR v_variant.stock_quantity < v_quantity OR v_product.stock_quantity < v_quantity THEN
+      IF NOT FOUND
+        OR v_product.availability <> 'IN_STOCK'
+        OR v_variant.stock_quantity < v_quantity
+        OR v_product.stock_quantity < v_quantity THEN
         RAISE EXCEPTION 'A selected product option is out of stock.';
       END IF;
       v_unit_price := COALESCE(v_variant.price, v_product.offer_price, v_product.selling_price, v_product.mrp);
@@ -501,6 +536,29 @@ CREATE POLICY reviews_admin_manage ON public.reviews
 
 CREATE POLICY coupons_admin_manage ON public.coupons
   FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Replace legacy self-referencing RBAC policies that recurse through RLS.
+DROP POLICY IF EXISTS "Super admins can manage roles" ON public.roles;
+DROP POLICY IF EXISTS "Super admins can manage permissions" ON public.permissions;
+DROP POLICY IF EXISTS "Super admins can manage role_permissions" ON public.role_permissions;
+DROP POLICY IF EXISTS "Users can view own profile" ON public.users;
+DROP POLICY IF EXISTS "Admins can view all users" ON public.users;
+DROP POLICY IF EXISTS "Super admins can manage users" ON public.users;
+DROP POLICY IF EXISTS "Admins can view all audit logs" ON public.audit_logs;
+DROP POLICY IF EXISTS "Super admins can view all audit logs" ON public.audit_logs;
+
+CREATE POLICY roles_super_admin_manage ON public.roles
+  FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+CREATE POLICY permissions_super_admin_manage ON public.permissions
+  FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+CREATE POLICY role_permissions_super_admin_manage ON public.role_permissions
+  FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+CREATE POLICY users_read_own_or_super_admin ON public.users
+  FOR SELECT USING (id = auth.uid() OR public.is_super_admin());
+CREATE POLICY users_super_admin_manage ON public.users
+  FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+CREATE POLICY audit_logs_super_admin_manage ON public.audit_logs
+  FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
 
 -- Replace legacy policies that allowed every authenticated user to administer the catalog.
 DO $$

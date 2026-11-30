@@ -163,6 +163,35 @@ export const brandsApi = {
     }
   },
 
+  async getById(id: string): Promise<ApiResponse<Brand>> {
+    if (!isSupabaseConfigured()) return { success: false, error: 'Supabase is not configured.' };
+
+    try {
+      const { data, error } = await supabase.from('brands').select('*').eq('id', id).single();
+      if (error) return { success: false, error: error.message };
+      return {
+        success: true,
+        data: {
+          id: data.id,
+          name: data.name,
+          slug: data.slug,
+          logoUrl: data.logo_url,
+          description: data.description,
+          website: data.website,
+          featured: data.featured,
+          status: data.status,
+          sortOrder: data.sort_order,
+          seoTitle: data.seo_title,
+          seoDescription: data.seo_description,
+          createdAt: data.created_at,
+          updatedAt: data.updated_at,
+        },
+      };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unable to load this brand.' };
+    }
+  },
+
   async create(brand: Partial<Brand>): Promise<ApiResponse<Brand>> {
     if (!isSupabaseConfigured()) return { success: false, error: 'Not configured' };
     
@@ -415,6 +444,29 @@ export const categoriesApi = {
 // PRODUCTS API
 // ============================================
 export const productsApi = {
+  async getAllForAdmin(): Promise<ApiResponse<Product[]>> {
+    if (!isSupabaseConfigured()) return { success: false, error: 'Supabase is not configured.' };
+
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select(`
+          *,
+          brand:brands(*),
+          category:categories(*),
+          images:product_images(*),
+          specifications:product_specifications(*, attribute:category_attributes(*)),
+          variants:product_variants(*)
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) return { success: false, error: error.message };
+      return { success: true, data: (data ?? []).map(mapProductRecord) };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unable to load products.' };
+    }
+  },
+
   async getAll(filters?: ProductFilters): Promise<ApiResponse<Product[]>> {
     if (!isSupabaseConfigured()) return { success: false, error: 'Supabase is not configured. Add the public project URL and anon key.' };
     
@@ -521,6 +573,30 @@ export const productsApi = {
       return { success: true, data: (data ?? []).map(mapProductRecord) };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Unable to load cart products.' };
+    }
+  },
+
+  async getById(id: string): Promise<ApiResponse<Product>> {
+    if (!isSupabaseConfigured()) return { success: false, error: 'Supabase is not configured.' };
+
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select(`
+          *,
+          brand:brands(*),
+          category:categories(*),
+          images:product_images(*),
+          specifications:product_specifications(*, attribute:category_attributes(*)),
+          variants:product_variants(*)
+        `)
+        .eq('id', id)
+        .single();
+
+      if (error) return { success: false, error: error.message };
+      return { success: true, data: mapProductRecord(data) };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unable to load this product.' };
     }
   },
 
@@ -632,7 +708,7 @@ export const productsApi = {
         .single();
       
       if (error) return { success: false, error: error.message };
-      return { success: true, data };
+      return { success: true, data: mapProductRecord(data) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -673,7 +749,7 @@ export const productsApi = {
         .single();
       
       if (error) return { success: false, error: error.message };
-      return { success: true, data };
+      return { success: true, data: mapProductRecord(data) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -688,6 +764,85 @@ export const productsApi = {
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message };
+    }
+  },
+
+  async replaceImages(
+    productId: string,
+    images: Array<{ imageUrl: string; altText?: string; isPrimary: boolean }>,
+  ): Promise<ApiResponse<void>> {
+    if (!isSupabaseConfigured()) return { success: false, error: 'Supabase is not configured.' };
+
+    try {
+      let retainedIds: string[] = [];
+      if (images.length) {
+        const { data, error } = await supabase
+          .from('product_images')
+          .insert(images.map((image, index) => ({
+            product_id: productId,
+            source_type: 'URL',
+            image_url: image.imageUrl,
+            alt_text: image.altText || null,
+            sort_order: index,
+            is_primary: image.isPrimary,
+          })))
+          .select('id');
+        if (error) return { success: false, error: error.message };
+        retainedIds = (data ?? []).map((image) => image.id);
+      }
+
+      let deleteQuery = supabase.from('product_images').delete().eq('product_id', productId);
+      if (retainedIds.length) {
+        deleteQuery = deleteQuery.not('id', 'in', `(${retainedIds.join(',')})`);
+      }
+      const { error } = await deleteQuery;
+      return error ? { success: false, error: error.message } : { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unable to save product images.' };
+    }
+  },
+
+  async replaceVariants(
+    productId: string,
+    variants: Array<{
+      id?: string;
+      name: string;
+      sku?: string;
+      options: Record<string, string>;
+      price?: number;
+      stockQuantity: number;
+    }>,
+  ): Promise<ApiResponse<void>> {
+    if (!isSupabaseConfigured()) return { success: false, error: 'Supabase is not configured.' };
+
+    try {
+      let retainedIds: string[] = [];
+      if (variants.length) {
+        const { data, error } = await supabase
+          .from('product_variants')
+          .upsert(variants.map((variant) => ({
+            ...(variant.id ? { id: variant.id } : {}),
+            product_id: productId,
+            name: variant.name,
+            sku: variant.sku || null,
+            options: variant.options,
+            price: variant.price ?? null,
+            stock_quantity: variant.stockQuantity,
+            is_active: true,
+          })), { onConflict: 'id' })
+          .select('id');
+        if (error) return { success: false, error: error.message };
+        retainedIds = (data ?? []).map((variant) => variant.id);
+      }
+
+      let deleteQuery = supabase.from('product_variants').delete().eq('product_id', productId);
+      if (retainedIds.length) {
+        deleteQuery = deleteQuery.not('id', 'in', `(${retainedIds.join(',')})`);
+      }
+      const { error } = await deleteQuery;
+      return error ? { success: false, error: error.message } : { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unable to save product variants.' };
     }
   },
 };

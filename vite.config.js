@@ -17,6 +17,17 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/@supabase/")) return "supabase-vendor";
+          if (id.includes("/node_modules/framer-motion/")) return "motion-vendor";
+          if (/\/node_modules\/(react|react-dom|react-router-dom|@remix-run\/router)\//.test(id)) {
+            return "framework-vendor";
+          }
+        },
+      },
+    },
   },
 });
 // import { defineConfig } from "vite";

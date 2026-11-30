@@ -52,7 +52,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
-  const [syncAttempt, setSyncAttempt] = useState(0);
+  const [retryPhase, setRetryPhase] = useState<'merge' | 'save' | null>(null);
+  const [mergeAttempt, setMergeAttempt] = useState(0);
+  const [saveAttempt, setSaveAttempt] = useState(0);
 
   useEffect(() => {
     try {
@@ -66,6 +68,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!user) {
       setSyncedUserId(null);
       setSyncError(null);
+      setRetryPhase(null);
       return;
     }
 
@@ -76,12 +79,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (result.success && result.data) {
         setItems(result.data);
         setSyncedUserId(user.id);
+        setRetryPhase(null);
       } else {
         setSyncError(result.error ?? 'Unable to merge your shopping bag.');
+        setRetryPhase('merge');
       }
     });
     return () => { cancelled = true; };
-  }, [user?.id, syncAttempt]);
+  }, [user?.id, mergeAttempt]);
 
   useEffect(() => {
     if (!user || syncedUserId !== user.id) return;
@@ -89,17 +94,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void supabaseService.saveCart(user.id, items).then((result) => {
       if (!cancelled && !result.success) {
         setSyncError(result.error ?? 'Unable to save your shopping bag.');
+        setRetryPhase('save');
+      } else if (!cancelled) {
+        setSyncError(null);
+        setRetryPhase(null);
       }
     });
     return () => { cancelled = true; };
-  }, [items, syncedUserId, user?.id]);
+  }, [items, syncedUserId, user?.id, saveAttempt]);
+
+  const retrySync = () => {
+    if (retryPhase === 'save') setSaveAttempt((attempt) => attempt + 1);
+    else setMergeAttempt((attempt) => attempt + 1);
+  };
 
   const value = useMemo<CartContextValue>(() => ({
     items,
     itemCount: items.reduce((count, item) => count + item.quantity, 0),
     drawerOpen,
     syncError,
-    retrySync: () => setSyncAttempt((attempt) => attempt + 1),
+    retrySync,
     add: (product, quantity = 1, variant) => {
       setItems((current) => {
         const existing = current.find((item) => item.product.id === product.id && item.variant?.id === variant?.id);
@@ -126,7 +140,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     clear: () => setItems([]),
     openDrawer: () => setDrawerOpen(true),
     closeDrawer: () => setDrawerOpen(false),
-  }), [items, drawerOpen, syncError]);
+  }), [items, drawerOpen, syncError, retrySync]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -36,7 +36,7 @@ Run these scripts in the Supabase SQL Editor, in order:
 
 The commerce migration adds customer profiles, variants, addresses, carts, wishlists, reviews, coupons, orders, stock-safe order placement, and customer/admin RLS policies. The existing electronics schema creates the public image buckets and catalog tables.
 
-The seed adds eight categories only. No product names, prices, or image URLs are fabricated; load those from the store's authorized catalog.
+The seed adds eight categories only. No product names, brands, prices, or image URLs are fabricated. Add real brands under **Brands → Add Brand**, then enter inventory under **Products → Add Product** after setup; the editors support product details, pricing, stock, images, and variants.
 
 Create an authentication user in Supabase before granting staff access. Customer sign-ups do **not** receive an admin role. To grant the first administrator, run this statement in the SQL Editor after replacing the email:
 
@@ -86,4 +86,4 @@ npm run typecheck
 npm run build
 ```
 
-The build may report a large JavaScript chunk; code-splitting is a follow-up optimization.
+Public and admin pages are loaded on demand, with framework, animation, and Supabase dependencies split into cacheable vendor chunks.
