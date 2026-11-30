@@ -1,249 +1,346 @@
-import { useParams, Link } from 'react-router-dom';
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Star, ShoppingCart, Phone, MessageCircle, Share2, Heart } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowRight, Heart, ImageOff, MessageCircle, Phone, ShieldCheck } from 'lucide-react';
 import { useProducts } from '../hooks/useElectronicsData';
 import EnquiryModal from '../components/EnquiryModal';
-import ScrollReveal from '../components/ScrollReveal';
+import ProductCard from '../components/ProductCard';
+import { Badge, Breadcrumb, Button, Card, EmptyState, Input, Price, Rating, Skeleton } from '../components/ui';
+import { useCart } from '../contexts/CartContext';
+import { canPurchaseProduct, getProductPricing } from '../utils/pricing';
+import { useSiteSettings } from '../contexts/SiteSettingsContext';
+import { useAuth } from '../contexts/AuthContext';
+import { supabaseService } from '../services/SupabaseService';
+import type { ProductReview } from '../types/commerce';
 
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
-  const { products, loading } = useProducts();
+  const { products, loading, error } = useProducts();
+  const { add } = useCart();
+  const { settings } = useSiteSettings();
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [activeImage, setActiveImage] = useState(0);
   const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [wishlistError, setWishlistError] = useState('');
+  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviewError, setReviewError] = useState('');
+  const [reviewNotice, setReviewNotice] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', body: '' });
 
-  const product = products.find(p => p.slug === slug);
+  const product = products.find((item) => item.slug === slug);
+  const activeVariants = product?.variants?.filter((variant) => variant.isActive) ?? [];
+  const selectedVariant = activeVariants.find((variant) => variant.id === selectedVariantId);
+  useEffect(() => {
+    setSelectedVariantId(activeVariants.find((variant) => variant.stockQuantity > 0)?.id ?? '');
+  }, [product?.id]);
+
+  useEffect(() => {
+    if (!user || !product) {
+      setIsSaved(false);
+      return;
+    }
+    let cancelled = false;
+    void supabaseService.getWishlist(user.id).then((result) => {
+      if (cancelled) return;
+      if (result.success) {
+        setIsSaved(result.data?.some((entry) => entry.productId === product.id) ?? false);
+        setWishlistError('');
+      } else {
+        setWishlistError(result.error ?? 'Unable to load your wishlist.');
+      }
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, product?.id]);
+
+  useEffect(() => {
+    if (!product) return;
+    let cancelled = false;
+    void supabaseService.getProductReviews(product.id).then((result) => {
+      if (cancelled) return;
+      if (result.success) {
+        setReviews(result.data ?? []);
+        setReviewError('');
+      } else {
+        setReviewError(result.error ?? 'Unable to load reviews.');
+      }
+    });
+    return () => { cancelled = true; };
+  }, [product?.id]);
+
+  const toggleWishlist = async () => {
+    if (!product) return;
+    if (!user) {
+      navigate(`/auth?returnTo=${encodeURIComponent(`/products/${product.slug}`)}`);
+      return;
+    }
+    setWishlistError('');
+    const result = isSaved
+      ? await supabaseService.removeFromWishlist(user.id, product.id)
+      : await supabaseService.addToWishlist(user.id, product.id);
+    if (!result.success) {
+      setWishlistError(result.error ?? 'Unable to update your wishlist.');
+      return;
+    }
+    setIsSaved(!isSaved);
+  };
+
+  const submitReview = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!product || !user || reviewBusy) return;
+    setReviewError('');
+    setReviewNotice('');
+    setReviewBusy(true);
+    try {
+      const result = await supabaseService.submitReview(user.id, product.id, {
+        rating: reviewForm.rating,
+        title: reviewForm.title.trim() || null,
+        body: reviewForm.body.trim() || null,
+      });
+      if (!result.success) {
+        setReviewError(result.error ?? 'Unable to submit your review.');
+      } else {
+        setReviewNotice('Thanks for sharing. Your review will appear after moderation.');
+        setReviewForm({ rating: 5, title: '', body: '' });
+      }
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Unable to submit your review.');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+  const relatedProducts = useMemo(() => product
+    ? products.filter((item) => item.id !== product.id && item.categoryId === product.categoryId).slice(0, 4)
+    : [], [products, product]);
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-          <p className="text-text-secondary mt-4">Loading product...</p>
+      <main className="commerce-page product-detail-page">
+        <div className="commerce-shell product-detail-loading" aria-label="Loading product">
+          <Skeleton shape="block" />
+          <div><Skeleton /><Skeleton /><Skeleton /></div>
         </div>
-      </div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="commerce-page product-detail-page">
+        <div className="commerce-shell product-detail-message">
+          <EmptyState title="Product details are unavailable" description={error} />
+        </div>
+      </main>
     );
   }
 
   if (!product) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-text mb-4">Product Not Found</h1>
-          <Link to="/products" className="text-primary hover:underline">Back to Products</Link>
+      <main className="commerce-page product-detail-page">
+        <div className="commerce-shell product-detail-message">
+          <EmptyState title="We couldn't find that product" description="It may have moved or is no longer available in the collection." action={<Link className="home-primary-link" to="/products">Browse the collection <ArrowRight aria-hidden="true" /></Link>} />
         </div>
-      </div>
+      </main>
     );
   }
 
-  const images = product.images?.length ? product.images : [{ imageUrl: 'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=800&q=80', altText: product.name }];
-  const discount = product.mrp && product.sellingPrice 
-    ? Math.round(((product.mrp - product.sellingPrice) / product.mrp) * 100)
-    : 0;
+  const images = product.images ?? [];
+  const activeImageUrl = images[activeImage]?.imageUrl;
+  const pricing = getProductPricing(product, selectedVariant);
+  const purchasable = canPurchaseProduct(product, selectedVariant);
+  const hasOnlinePrice = product.priceDisplayMode === 'SHOW_PRICE' && pricing.amount !== undefined;
+  const canShowAddButton = hasOnlinePrice && product.availability === 'IN_STOCK' && product.stockQuantity > 0;
+  const stockTone = product.availability === 'IN_STOCK'
+    ? 'success'
+    : product.availability === 'COMING_SOON'
+      ? 'brand'
+      : product.availability === 'ON_REQUEST'
+        ? 'warning'
+        : 'danger';
+  const stockLabel = product.availability === 'IN_STOCK'
+    ? product.stockQuantity > 0 ? 'In stock and ready to ship' : 'Check availability'
+    : product.availability === 'COMING_SOON'
+      ? 'Coming soon'
+      : product.availability === 'ON_REQUEST'
+        ? 'Available on request'
+        : 'Currently unavailable';
 
   return (
-    <div className="bg-background min-h-screen">
-      <div className="container py-8">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-sm text-text-secondary mb-8">
-          <Link to="/" className="hover:text-primary transition-colors">Home</Link>
-          <ChevronRight size={16} />
-          <Link to="/products" className="hover:text-primary transition-colors">Products</Link>
-          {product.category && (
-            <>
-              <ChevronRight size={16} />
-              <Link to={`/categories/${product.category.slug}`} className="hover:text-primary transition-colors">
-                {product.category.name}
-              </Link>
-            </>
-          )}
-          <ChevronRight size={16} />
-          <span className="text-text font-semibold">{product.name}</span>
-        </nav>
+    <main className="commerce-page product-detail-page">
+      <div className="commerce-shell">
+        <Breadcrumb items={[
+          { label: 'Shop', href: '/products' },
+          ...(product.category ? [{ label: product.category.name, href: `/categories/${product.category.slug}` }] : []),
+          { label: product.name },
+        ]} />
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          {/* Image Gallery */}
-          <ScrollReveal direction="left">
-            <div>
-              {/* Main Image */}
-              <div className="aspect-square bg-white rounded-2xl overflow-hidden mb-4 border border-border">
-                <img 
-                  src={images[activeImage]?.imageUrl} 
-                  alt={images[activeImage]?.altText || product.name} 
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              {/* Thumbnails */}
-              {images.length > 1 && (
-                <div className="grid grid-cols-4 gap-2">
-                  {images.map((img, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setActiveImage(idx)}
-                      className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${
-                        idx === activeImage ? 'border-primary' : 'border-border hover:border-primary/50'
-                      }`}
-                    >
-                      <img src={img.imageUrl} alt={img.altText || ''} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              )}
+        <div className="product-detail-layout">
+          <section className="product-gallery" aria-label="Product images">
+            <div className="product-gallery__main">
+              {activeImageUrl
+                ? <img src={activeImageUrl} alt={images[activeImage]?.altText || product.name} />
+                : <div className="product-gallery__placeholder"><ImageOff aria-hidden="true" /><span>Image coming soon</span></div>}
+              <Badge tone={stockTone}>{stockLabel}</Badge>
             </div>
-          </ScrollReveal>
-
-          {/* Product Info */}
-          <ScrollReveal direction="right">
-            <div>
-              {/* Brand */}
-              <p className="text-sm text-text-secondary font-semibold mb-2 uppercase tracking-wide">
-                {product.brand?.name}
-              </p>
-
-              {/* Product Name */}
-              <h1 className="text-3xl lg:text-4xl font-bold text-text mb-4">
-                {product.name}
-              </h1>
-
-              {/* Rating */}
-              <div className="flex items-center gap-3 mb-6">
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map(i => (
-                    <Star key={i} size={18} className={i <= (product.rating || 4) ? 'fill-accent text-accent' : 'text-border'} />
-                  ))}
-                </div>
-                <span className="text-text-secondary text-sm">({product.rating || 4.0} rating)</span>
-              </div>
-
-              {/* Price */}
-              <div className="bg-background rounded-xl p-6 mb-6 border border-border">
-                <div className="flex items-baseline gap-3 mb-2">
-                  <span className="text-4xl font-bold text-primary">
-                    ₹{(product.sellingPrice || 0).toLocaleString()}
-                  </span>
-                  {product.mrp && product.mrp > (product.sellingPrice || 0) && (
-                    <>
-                      <span className="text-xl text-text-secondary line-through">
-                        ₹{product.mrp.toLocaleString()}
-                      </span>
-                      <span className="price-discount">
-                        {discount}% OFF
-                      </span>
-                    </>
-                  )}
-                </div>
-                <p className="text-sm text-text-secondary">Inclusive of all taxes</p>
-              </div>
-
-              {/* Short Description */}
-              {product.shortDescription && (
-                <p className="text-text-secondary mb-6 leading-relaxed">
-                  {product.shortDescription}
-                </p>
-              )}
-
-              {/* Key Features */}
-              <div className="mb-6">
-                <h3 className="font-bold text-text mb-3">Key Features</h3>
-                <ul className="space-y-2">
-                  {product.specifications?.slice(0, 5).map((spec, idx) => (
-                    <li key={idx} className="flex items-start gap-2 text-sm">
-                      <span className="text-primary font-bold">✓</span>
-                      <span className="text-text-secondary">
-                        <span className="font-semibold text-text">{spec.attribute?.name}:</span> {spec.value}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Availability */}
-              <div className="flex items-center gap-3 mb-6">
-                <span className={`w-3 h-3 rounded-full ${
-                  product.availability === 'IN_STOCK' ? 'bg-success' : 'bg-danger'
-                }`} />
-                <span className="font-semibold text-text">
-                  {product.availability === 'IN_STOCK' ? 'In Stock' : product.availability}
-                </span>
-              </div>
-
-              {/* Warranty */}
-              {product.warranty && (
-                <div className="mb-6">
-                  <p className="text-sm text-text-secondary">
-                    <span className="font-semibold text-text">Warranty:</span> {product.warranty}
-                  </p>
-                </div>
-              )}
-
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-3 mb-6">
-                <button 
-                  onClick={() => setIsEnquiryOpen(true)}
-                  className="btn btn-primary flex-1"
-                >
-                  <MessageCircle size={20} />
-                  Enquire Now
-                </button>
-                <a 
-                  href="tel:+919876543210"
-                  className="btn btn-secondary flex-1"
-                >
-                  <Phone size={20} />
-                  Call Us
-                </a>
-              </div>
-
-              {/* Additional Actions */}
-              <div className="flex items-center gap-4 pt-6 border-t border-border">
-                <button className="flex items-center gap-2 text-text-secondary hover:text-primary transition-colors text-sm font-semibold">
-                  <Heart size={18} />
-                  Add to Wishlist
-                </button>
-                <button className="flex items-center gap-2 text-text-secondary hover:text-primary transition-colors text-sm font-semibold">
-                  <Share2 size={18} />
-                  Share
-                </button>
-              </div>
-            </div>
-          </ScrollReveal>
-        </div>
-
-        {/* Full Description */}
-        {product.description && (
-          <ScrollReveal>
-            <div className="mt-12 bg-white rounded-xl p-6 lg:p-8 border border-border">
-              <h2 className="text-2xl font-bold text-text mb-4">Product Description</h2>
-              <div className="text-text-secondary leading-relaxed whitespace-pre-line">
-                {product.description}
-              </div>
-            </div>
-          </ScrollReveal>
-        )}
-
-        {/* Specifications */}
-        {product.specifications && product.specifications.length > 0 && (
-          <ScrollReveal>
-            <div className="mt-8 bg-white rounded-xl p-6 lg:p-8 border border-border">
-              <h2 className="text-2xl font-bold text-text mb-6">Specifications</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {product.specifications.map((spec, idx) => (
-                  <div key={idx} className="flex justify-between py-3 border-b border-border last:border-0">
-                    <span className="text-text-secondary font-semibold">{spec.attribute?.name}</span>
-                    <span className="text-text font-medium text-right">{spec.value}</span>
-                  </div>
+            {images.length > 1 && (
+              <div className="product-gallery__thumbs" aria-label="Choose product image">
+                {images.map((image, index) => (
+                  <button type="button" className={index === activeImage ? 'is-selected' : ''} key={image.id} onClick={() => setActiveImage(index)} aria-label={`View image ${index + 1}`}>
+                    <img src={image.imageUrl} alt={image.altText || ''} loading="lazy" />
+                  </button>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section className="product-detail-info">
+            {product.brand?.name && <p className="product-detail-brand">{product.brand.name}</p>}
+            <h1>{product.name}</h1>
+            {product.sku && <p className="product-detail-sku">Model / SKU <span>{product.sku}</span></p>}
+            {product.rating > 0 && <div className="product-detail-rating"><Rating value={product.rating} /><span>Customer rating</span></div>}
+
+            <Card className="product-price-panel">
+              <p className="commerce-eyebrow">YOUR PRICE</p>
+              {product.priceDisplayMode === 'SHOW_PRICE' && pricing.amount !== undefined
+                ? <Price amount={pricing.amount} compareAt={pricing.compareAt} size="lg" />
+                : <p className="product-contact-price">{product.priceDisplayMode === 'CALL_US' ? 'Call for today’s price' : 'Price available on request'}</p>}
+              <p>Inclusive of applicable taxes. Final delivery details are confirmed at checkout.</p>
+            </Card>
+
+            {activeVariants.length > 0 && (
+              <label className="product-variant-picker">
+                <span>Choose an option</span>
+                <select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)} required>
+                  <option value="" disabled>Select an available option</option>
+                  {activeVariants.map((variant) => (
+                    <option key={variant.id} value={variant.id} disabled={variant.stockQuantity < 1}>
+                      {variant.name}{variant.price !== undefined ? ` · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(variant.price)}` : ''}{variant.stockQuantity < 1 ? ' · Out of stock' : ''}
+                    </option>
+                  ))}
+                </select>
+                {selectedVariant && (
+                  <small>
+                    {Object.entries(selectedVariant.options).map(([label, value]) => `${label}: ${value}`).join(' · ')}
+                    {selectedVariant.sku ? ` · SKU ${selectedVariant.sku}` : ''}
+                  </small>
+                )}
+              </label>
+            )}
+
+            {product.shortDescription && <p className="product-detail-description">{product.shortDescription}</p>}
+
+            <div className="product-detail-assurances">
+              {product.warranty && <span><ShieldCheck aria-hidden="true" /><strong>{product.warranty} warranty</strong></span>}
+              <span><Phone aria-hidden="true" /><a href={settings.contactPhone ? `tel:${settings.contactPhone.replace(/[^\d+]/g, '')}` : '/#/contact'}>{settings.contactPhone ? 'Call our product experts' : 'Speak with a product expert'}</a></span>
             </div>
-          </ScrollReveal>
+
+            <div className="product-detail-actions">
+              {canShowAddButton
+                ? <Button size="lg" disabled={!purchasable} onClick={() => add(product, 1, selectedVariant)}><span>Add to bag</span><ArrowRight aria-hidden="true" /></Button>
+                : <Button size="lg" onClick={() => setIsEnquiryOpen(true)}><MessageCircle aria-hidden="true" /> Ask about this product</Button>}
+              <Button
+                variant="secondary"
+                size="lg"
+                disabled={authLoading}
+                aria-pressed={isSaved}
+                onClick={() => void toggleWishlist()}
+              >
+                <Heart aria-hidden="true" fill={isSaved ? 'currentColor' : 'none'} />
+                {isSaved ? 'Saved' : 'Save'}
+              </Button>
+              <a className="product-detail-call" href={settings.contactPhone ? `tel:${settings.contactPhone.replace(/[^\d+]/g, '')}` : '/#/contact'}><Phone aria-hidden="true" /> {settings.contactPhone ? 'Call showroom' : 'Contact showroom'}</a>
+            </div>
+            {wishlistError && <p className="auth-feedback is-error" role="alert">{wishlistError}</p>}
+
+            <div className="product-detail-note">
+              <ShieldCheck aria-hidden="true" />
+              <span>Need help choosing? Our team can walk you through the features and availability.</span>
+            </div>
+          </section>
+        </div>
+
+        {product.description && (
+          <section className="product-detail-section">
+            <div className="product-detail-section__heading"><p className="commerce-eyebrow">GET TO KNOW IT</p><h2>Product details</h2></div>
+            <Card><p className="product-long-description">{product.description}</p></Card>
+          </section>
+        )}
+
+        {product.specifications?.length > 0 && (
+          <section className="product-detail-section">
+            <div className="product-detail-section__heading"><p className="commerce-eyebrow">THE DETAILS</p><h2>Specifications</h2></div>
+            <Card className="product-specifications">
+              {product.specifications.map((specification) => (
+                <div key={specification.id}><span>{specification.attribute?.name ?? 'Specification'}</span><strong>{specification.value}</strong></div>
+              ))}
+            </Card>
+          </section>
+        )}
+
+        <section className="product-detail-section" aria-labelledby="product-reviews-title">
+          <div className="product-detail-section__heading">
+            <div><p className="commerce-eyebrow">CUSTOMER NOTES</p><h2 id="product-reviews-title">Reviews</h2></div>
+            {product.rating > 0 && <Rating value={product.rating} count={reviews.length} />}
+          </div>
+          {reviewError && <p className="auth-feedback is-error" role="alert">{reviewError}</p>}
+          {reviews.length ? (
+            <div className="product-review-list">
+              {reviews.map((review) => (
+                <article className="product-review" key={review.id}>
+                  <Rating value={review.rating} />
+                  {review.title && <h3>{review.title}</h3>}
+                  {review.body && <p>{review.body}</p>}
+                  <time dateTime={review.createdAt}>{new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(review.createdAt))}</time>
+                </article>
+              ))}
+            </div>
+          ) : !reviewError ? (
+            <Card><p className="product-review-empty">No published reviews yet. Be the first to share your experience.</p></Card>
+          ) : null}
+          {user ? (
+            <Card className="product-review-form-card">
+              <form className="product-review-form" onSubmit={(event) => void submitReview(event)}>
+                <h3>Share your experience</h3>
+                <label className="product-variant-picker">
+                  <span>Your rating</span>
+                  <select value={reviewForm.rating} onChange={(event) => setReviewForm((current) => ({ ...current, rating: Number(event.target.value) }))}>
+                    {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} {rating === 1 ? 'star' : 'stars'}</option>)}
+                  </select>
+                </label>
+                <Input label="Review title (optional)" value={reviewForm.title} onChange={(event) => setReviewForm((current) => ({ ...current, title: event.target.value }))} maxLength={120} />
+                <label className="ds-field">
+                  <span className="ds-label">Your review (optional)</span>
+                  <textarea className="ds-input" value={reviewForm.body} onChange={(event) => setReviewForm((current) => ({ ...current, body: event.target.value }))} maxLength={2000} rows={4} />
+                </label>
+                <Button type="submit" loading={reviewBusy}>Submit review</Button>
+                {reviewNotice && <p className="auth-feedback is-success" role="status">{reviewNotice}</p>}
+              </form>
+            </Card>
+          ) : (
+            <p className="product-review-signin"><Link to={`/auth?returnTo=${encodeURIComponent(`/products/${product.slug}`)}`}>Sign in</Link> to leave a review.</p>
+          )}
+        </section>
+
+        {relatedProducts.length > 0 && (
+          <section className="product-detail-section">
+            <div className="product-detail-section__heading">
+              <div><p className="commerce-eyebrow">MORE TO EXPLORE</p><h2>From the same collection</h2></div>
+              <Link to="/products">View all <ArrowRight aria-hidden="true" /></Link>
+            </div>
+            <div className="home-product-grid">
+              {relatedProducts.map((related) => <ProductCard key={related.id} product={related} />)}
+            </div>
+          </section>
         )}
       </div>
 
       <EnquiryModal
         isOpen={isEnquiryOpen}
         onClose={() => setIsEnquiryOpen(false)}
-        prefillProduct={product ? { id: product.id, name: product.name, sku: product.sku } : undefined}
+        prefillProduct={{ id: product.id, name: product.name, sku: product.sku }}
       />
-    </div>
+    </main>
   );
 }

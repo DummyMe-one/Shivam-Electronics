@@ -95,11 +95,23 @@ export interface Product {
   warranty?: string;
   images: ProductImage[];
   specifications: ProductSpecification[];
+  variants?: ProductVariant[];
   seoTitle?: string;
   seoDescription?: string;
   status: ProductStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  name: string;
+  sku?: string;
+  options: Record<string, string>;
+  price?: number;
+  stockQuantity: number;
+  isActive: boolean;
 }
 
 // ============================================
@@ -220,6 +232,7 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
   note?: string;
+  totalCount?: number;
 }
 
 // ============================================
@@ -237,7 +250,7 @@ export interface ProductFilters {
   tags?: string[];
   specifications?: Record<string, string | string[]>;
   search?: string;
-  sortBy?: 'name' | 'price_asc' | 'price_desc' | 'newest' | 'popular' | 'rating';
+  sortBy?: 'name' | 'price_asc' | 'price_desc' | 'newest' | 'popular' | 'featured' | 'rating';
   page?: number;
   limit?: number;
 }

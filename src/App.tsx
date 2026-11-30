@@ -16,6 +16,13 @@ import About from './pages/About';
 import Contact from './pages/Contact';
 import { Privacy, Terms } from './pages/StaticPages';
 import NotFound from './pages/NotFound';
+import DesignSystem from './pages/DesignSystem';
+import Cart from './pages/Cart';
+import Checkout from './pages/Checkout';
+import Auth from './pages/Auth';
+import Account from './pages/Account';
+import { CartProvider } from './contexts/CartContext';
+import { StoreThemeProvider } from './contexts/StoreThemeContext';
 
 // Admin pages
 import AdminLogin from './pages/admin/Login';
@@ -43,57 +50,66 @@ export default function App() {
   };
 
   return (
-    <AuthProvider>
-      <ThemeProvider>
-        <SiteSettingsProvider>
-          <HashRouter>
-            <Routes>
-              {/* Admin Routes */}
-              <Route path="/admin/login" element={<AdminLogin />} />
-              <Route path="/admin" element={<AdminLayout />}>
-                <Route index element={<Dashboard />} />
-                <Route path="dashboard" element={<Dashboard />} />
-                <Route path="products" element={<ProductsManager />} />
-                <Route path="categories" element={<CategoriesManager />} />
-                <Route path="brands" element={<BrandsManager />} />
-                <Route path="enquiries" element={<EnquiriesManager />} />
-                <Route path="setup" element={<SetupGuide />} />
-                <Route path="appearance" element={<AppearanceStudio />} />
-                <Route path="homepage" element={<HomepageBuilder />} />
-                <Route path="media" element={<MediaLibrary />} />
-                <Route path="users" element={<UsersManager />} />
-                <Route path="activity" element={<ActivityLog />} />
-                <Route path="settings" element={<SiteSettingsManager />} />
-              </Route>
+    <StoreThemeProvider>
+      <AuthProvider>
+        <ThemeProvider>
+          <SiteSettingsProvider>
+            <CartProvider>
+              <HashRouter>
+                <Routes>
+                  <Route path="/design-system" element={<DesignSystem />} />
+                  {/* Admin Routes */}
+                  <Route path="/admin/login" element={<AdminLogin />} />
+                  <Route path="/admin" element={<AdminLayout />}>
+                    <Route index element={<Dashboard />} />
+                    <Route path="dashboard" element={<Dashboard />} />
+                    <Route path="products" element={<ProductsManager />} />
+                    <Route path="categories" element={<CategoriesManager />} />
+                    <Route path="brands" element={<BrandsManager />} />
+                    <Route path="enquiries" element={<EnquiriesManager />} />
+                    <Route path="setup" element={<SetupGuide />} />
+                    <Route path="appearance" element={<AppearanceStudio />} />
+                    <Route path="homepage" element={<HomepageBuilder />} />
+                    <Route path="media" element={<MediaLibrary />} />
+                    <Route path="users" element={<UsersManager />} />
+                    <Route path="activity" element={<ActivityLog />} />
+                    <Route path="settings" element={<SiteSettingsManager />} />
+                  </Route>
 
-              {/* Public Routes */}
-              <Route path="*" element={
-                <ElectronicsLayout>
-                  <Routes>
-                    <Route path="/" element={<ElectronicsHome />} />
-                    <Route path="/products" element={<Products />} />
-                    <Route path="/products/:slug" element={<ProductDetail />} />
-                    <Route path="/categories" element={<Categories />} />
-                    <Route path="/categories/:slug" element={<CategoryDetail />} />
-                    <Route path="/brands" element={<Brands />} />
-                    <Route path="/offers" element={<Offers />} />
-                    <Route path="/about" element={<About />} />
-                    <Route path="/contact" element={<Contact />} />
-                    <Route path="/privacy" element={<Privacy />} />
-                    <Route path="/terms" element={<Terms />} />
-                    <Route path="*" element={<NotFound />} />
-                  </Routes>
-                </ElectronicsLayout>
-              } />
-            </Routes>
-            <EnquiryModal
-              isOpen={isEnquiryModalOpen}
-              onClose={() => setIsEnquiryModalOpen(false)}
-              prefillProduct={enquiryPrefill}
-            />
-          </HashRouter>
-        </SiteSettingsProvider>
-      </ThemeProvider>
-    </AuthProvider>
+                  {/* Public Routes */}
+                  <Route path="*" element={
+                    <ElectronicsLayout>
+                      <Routes>
+                        <Route path="/" element={<ElectronicsHome />} />
+                        <Route path="/auth" element={<Auth />} />
+                        <Route path="/account" element={<Account />} />
+                        <Route path="/products" element={<Products />} />
+                        <Route path="/products/:slug" element={<ProductDetail />} />
+                        <Route path="/cart" element={<Cart />} />
+                        <Route path="/checkout" element={<Checkout />} />
+                        <Route path="/categories" element={<Categories />} />
+                        <Route path="/categories/:slug" element={<CategoryDetail />} />
+                        <Route path="/brands" element={<Brands />} />
+                        <Route path="/offers" element={<Offers />} />
+                        <Route path="/about" element={<About />} />
+                        <Route path="/contact" element={<Contact />} />
+                        <Route path="/privacy" element={<Privacy />} />
+                        <Route path="/terms" element={<Terms />} />
+                        <Route path="*" element={<NotFound />} />
+                      </Routes>
+                    </ElectronicsLayout>
+                  } />
+                </Routes>
+                <EnquiryModal
+                  isOpen={isEnquiryModalOpen}
+                  onClose={() => setIsEnquiryModalOpen(false)}
+                  prefillProduct={enquiryPrefill}
+                />
+              </HashRouter>
+            </CartProvider>
+          </SiteSettingsProvider>
+        </ThemeProvider>
+      </AuthProvider>
+    </StoreThemeProvider>
   );
 }

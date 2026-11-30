@@ -1,7 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Menu, X, Search, ShoppingCart, User, Phone, MapPin, Clock, ChevronDown } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, X, Search, ShoppingCart, User, Phone, Mail, Moon, Sun } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useCart } from '../contexts/CartContext';
+import CartDrawer from './CartDrawer';
+import { useSiteSettings } from '../contexts/SiteSettingsContext';
+import { useStoreTheme } from '../contexts/StoreThemeContext';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -12,6 +16,11 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { itemCount, openDrawer } = useCart();
+  const { settings } = useSiteSettings();
+  const { theme, toggleTheme } = useStoreTheme();
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -25,6 +34,13 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
+  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    setIsSearchOpen(false);
+    if (query) navigate(`/products?q=${encodeURIComponent(query)}`);
+  };
+
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/products', label: 'Shop' },
@@ -36,24 +52,15 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-bg">
+    <div className="storefront-shell min-h-screen bg-bg" data-theme={theme}>
       {/* Top Info Bar */}
+      {(settings.contactPhone || settings.contactEmail) && (
       <div className="bg-brand text-white text-sm py-2.5 hidden md:block">
         <div className="container">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-6">
-              <a href="tel:+919876543210" className="flex items-center gap-2 hover:text-white/80 transition-colors">
-                <Phone size={14} />
-                <span>+91 98765 43210</span>
-              </a>
-              <div className="flex items-center gap-2">
-                <MapPin size={14} />
-                <span>Main Market, Your City</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock size={14} />
-                <span>Mon-Sat: 10AM - 9PM</span>
-              </div>
+              {settings.contactPhone && <a href={`tel:${settings.contactPhone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 hover:text-white/80 transition-colors"><Phone size={14} /><span>{settings.contactPhone}</span></a>}
+              {settings.contactEmail && <a href={`mailto:${settings.contactEmail}`} className="flex items-center gap-2 hover:text-white/80 transition-colors"><Mail size={14} /><span>{settings.contactEmail}</span></a>}
             </div>
             <div className="flex items-center gap-4">
               <Link to="/contact" className="hover:text-white/80 transition-colors">
@@ -67,15 +74,7 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
           </div>
         </div>
       </div>
-
-      {/* Announcement Bar */}
-      <div className="gradient-warm text-white text-center py-2.5 px-4 text-sm font-semibold">
-        <span className="inline-flex items-center gap-2">
-          <span>🎉</span>
-          <span>Festival Sale - Up to 40% OFF on Electronics, Furniture & Home Appliances!</span>
-          <span>🎉</span>
-        </span>
-      </div>
+      )}
 
       {/* Main Header */}
       <header className={`sticky top-0 z-50 transition-all duration-300 ${
@@ -109,6 +108,14 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
 
             {/* Right Actions */}
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="p-2.5 hover:bg-bg-soft rounded-full transition-colors"
+                aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+              >
+                {theme === 'light' ? <Moon size={20} aria-hidden="true" /> : <Sun size={20} aria-hidden="true" />}
+              </button>
               {/* Search */}
               <button
                 onClick={() => setIsSearchOpen(!isSearchOpen)}
@@ -119,15 +126,22 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
               </button>
 
               {/* Cart */}
-              <Link to="/products" className="p-2.5 hover:bg-bg-soft rounded-full transition-colors relative">
+              <button
+                type="button"
+                onClick={openDrawer}
+                className="p-2.5 hover:bg-bg-soft rounded-full transition-colors relative"
+                aria-label={`Open shopping bag${itemCount ? `, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : ''}`}
+              >
                 <ShoppingCart size={20} className="text-text" />
-                <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-accent text-white text-xs font-bold rounded-full flex items-center justify-center">
-                  0
-                </span>
-              </Link>
+                {itemCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-accent text-white text-xs font-bold rounded-full flex items-center justify-center" aria-hidden="true">
+                    {itemCount}
+                  </span>
+                )}
+              </button>
 
               {/* Account */}
-              <Link to="/contact" className="hidden sm:flex p-2.5 hover:bg-bg-soft rounded-full transition-colors">
+              <Link to="/account" className="hidden sm:flex p-2.5 hover:bg-bg-soft rounded-full transition-colors" aria-label="My account">
                 <User size={20} className="text-text" />
               </Link>
 
@@ -162,15 +176,18 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
               className="border-t border-border-soft bg-white"
             >
               <div className="container py-4">
-                <div className="relative max-w-2xl mx-auto">
+                <form className="relative max-w-2xl mx-auto" onSubmit={submitSearch}>
                   <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
                   <input
                     type="text"
                     placeholder="Search for products, brands, categories..."
                     className="input pl-12"
                     autoFocus
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    aria-label="Search products, brands and categories"
                   />
-                </div>
+                </form>
               </div>
             </motion.div>
           )}
@@ -195,6 +212,12 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
                     {link.label}
                   </Link>
                 ))}
+                <Link
+                  to="/account"
+                  className="block px-4 py-3 text-text hover:bg-brand-light hover:text-brand rounded-xl transition-colors font-semibold"
+                >
+                  My account
+                </Link>
                 <div className="pt-4 mt-4 border-t border-border-soft space-y-2">
                   <Link
                     to="/contact"
@@ -211,7 +234,7 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
       </header>
 
       {/* Main Content */}
-      <main className="min-h-[60vh]">{children}</main>
+      <div className="min-h-[60vh]">{children}</div>
 
       {/* Footer */}
       <footer className="bg-text text-white mt-20">
@@ -231,17 +254,6 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
               <p className="text-white/70 text-sm leading-relaxed mb-6">
                 Your trusted destination for electronics, furniture, and home appliances. Quality products, expert guidance, and exceptional service.
               </p>
-              <div className="flex gap-3">
-                <a href="#" className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-brand transition-colors">
-                  <span className="text-sm font-semibold">FB</span>
-                </a>
-                <a href="#" className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-brand transition-colors">
-                  <span className="text-sm font-semibold">IG</span>
-                </a>
-                <a href="#" className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-brand transition-colors">
-                  <span className="text-sm font-semibold">YT</span>
-                </a>
-              </div>
             </div>
 
             {/* Quick Links */}
@@ -262,40 +274,26 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
             <div>
               <h4 className="text-sm font-bold uppercase tracking-wider mb-6">Categories</h4>
               <ul className="space-y-3">
-                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Televisions</Link></li>
-                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Smartphones</Link></li>
-                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Refrigerators</Link></li>
-                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Furniture</Link></li>
-                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Washing Machines</Link></li>
-                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Home Appliances</Link></li>
+                <li><Link to="/categories" className="text-white/70 hover:text-white transition-colors text-sm">Browse all categories</Link></li>
+                <li><Link to="/products" className="text-white/70 hover:text-white transition-colors text-sm">Shop all products</Link></li>
+                <li><Link to="/offers" className="text-white/70 hover:text-white transition-colors text-sm">Current offers</Link></li>
               </ul>
             </div>
 
             {/* Contact */}
             <div>
-              <h4 className="text-sm font-bold uppercase tracking-wider mb-6">Visit Us</h4>
+              <h4 className="text-sm font-bold uppercase tracking-wider mb-6">Need a hand?</h4>
               <ul className="space-y-4 text-sm">
-                <li className="flex items-start gap-3">
-                  <MapPin size={18} className="text-brand flex-shrink-0 mt-0.5" />
-                  <span className="text-white/70">Main Market, Your City, State - 123456</span>
-                </li>
-                <li className="flex items-center gap-3">
-                  <Phone size={18} className="text-brand flex-shrink-0" />
-                  <a href="tel:+919876543210" className="text-white/70 hover:text-white transition-colors">
-                    +91 98765 43210
-                  </a>
-                </li>
-                <li className="flex items-center gap-3">
-                  <Clock size={18} className="text-brand flex-shrink-0" />
-                  <span className="text-white/70">Mon-Sat: 10AM - 9PM</span>
-                </li>
+                {settings.contactPhone && <li className="flex items-center gap-3"><Phone size={18} className="text-brand flex-shrink-0" /><a href={`tel:${settings.contactPhone.replace(/[^\d+]/g, '')}`} className="text-white/70 hover:text-white transition-colors">{settings.contactPhone}</a></li>}
+                {settings.contactEmail && <li className="flex items-center gap-3"><Mail size={18} className="text-brand flex-shrink-0" /><a href={`mailto:${settings.contactEmail}`} className="text-white/70 hover:text-white transition-colors">{settings.contactEmail}</a></li>}
+                {!settings.contactPhone && !settings.contactEmail && <li className="text-white/70">Our team is happy to help you choose.</li>}
               </ul>
               <div className="mt-6">
                 <Link
                   to="/contact"
                   className="inline-flex btn btn-primary btn-sm"
                 >
-                  Get Directions
+                  Contact Us
                 </Link>
               </div>
             </div>
@@ -319,6 +317,7 @@ export default function ElectronicsLayout({ children }: LayoutProps) {
           </div>
         </div>
       </footer>
+      <CartDrawer />
     </div>
   );
 }
