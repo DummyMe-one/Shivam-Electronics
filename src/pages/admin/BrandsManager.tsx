@@ -7,27 +7,17 @@ import type { Brand } from '../../types/electronics';
 export default function BrandsManager() {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
   useEffect(() => {
-    void loadBrands();
+    loadBrands();
   }, []);
 
   const loadBrands = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await brandsApi.getAll();
-      if (res.success && res.data) {
-        setBrands(res.data);
-      } else {
-        setError(res.error ?? 'Unable to load brands.');
-      }
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load brands.');
-    } finally {
-      setLoading(false);
+    const res = await brandsApi.getAll();
+    if (res.success && res.data) {
+      setBrands(res.data);
     }
+    setLoading(false);
   };
 
   const handleDelete = async (id: string) => {
@@ -64,12 +54,7 @@ export default function BrandsManager() {
         </Link>
       </div>
 
-      {error ? (
-        <div className="rounded-xl border border-danger/30 bg-white p-8 text-center" role="alert">
-          <p className="mb-4 text-sm text-danger">{error}</p>
-          <button type="button" className="btn btn-outline" onClick={() => void loadBrands()}>Try again</button>
-        </div>
-      ) : brands.length === 0 ? (
+      {brands.length === 0 ? (
         <div className="bg-white rounded-xl p-12 border border-border text-center">
           <Award size={48} className="mx-auto text-text-muted mb-4" />
           <h3 className="text-xl font-bold text-text mb-2">No Brands Yet</h3>
