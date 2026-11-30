@@ -407,6 +407,29 @@ CREATE POLICY "Admin can delete images" ON storage.objects
   FOR DELETE USING (bucket_id IN ('products', 'banners', 'brands', 'categories') AND auth.role() = 'authenticated');
 
 -- ============================================
+-- SAMPLE DATA (Optional - Remove if not needed)
+-- ============================================
+
+-- Sample brands
+INSERT INTO brands (name, slug, description, featured, sort_order) VALUES
+  ('Samsung', 'samsung', 'Leading electronics manufacturer', true, 1),
+  ('LG', 'lg', 'Life is Good', true, 2),
+  ('Sony', 'sony', 'Premium electronics and entertainment', true, 3),
+  ('Whirlpool', 'whirlpool', 'Home appliance experts', true, 4),
+  ('Haier', 'haier', 'Smart home solutions', true, 5)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Sample categories
+INSERT INTO categories (name, slug, description, featured, sort_order) VALUES
+  ('Televisions', 'televisions', 'Smart TVs, LED TVs, and more', true, 1),
+  ('Smartphones', 'smartphones', 'Latest smartphones and mobile accessories', true, 2),
+  ('Refrigerators', 'refrigerators', 'Single door, double door, side by side', true, 3),
+  ('Washing Machines', 'washing-machines', 'Front load, top load, semi-automatic', true, 4),
+  ('Air Conditioners', 'air-conditioners', 'Split AC, window AC, portable AC', true, 5),
+  ('Home Appliances', 'home-appliances', 'Microwave, mixer grinder, and more', true, 6)
+ON CONFLICT (slug) DO NOTHING;
+
+-- ============================================
 -- DONE! Your database is ready.
 -- ============================================
 -- Next steps:

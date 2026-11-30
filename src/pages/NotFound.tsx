@@ -1,19 +1,31 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 export default function NotFound() {
   return (
-    <main className="commerce-page not-found-page">
-      <div className="not-found-page__content">
-        <p className="commerce-eyebrow">A LITTLE OFF THE MAP</p>
-        <span className="not-found-page__code">404</span>
-        <h1>This page has moved on.</h1>
-        <p>Let’s get you back to something good. The collection is just around the corner.</p>
-        <div>
-          <Link className="home-primary-link" to="/products">Browse the collection <ArrowRight aria-hidden="true" /></Link>
-          <Link className="not-found-page__back" to="/"><ArrowLeft aria-hidden="true" /> Back home</Link>
+    <div className="min-h-[60vh] flex items-center justify-center px-4">
+      <div className="text-center">
+        <p className="heading-serif text-8xl font-light text-champagne mb-4">404</p>
+        <h1 className="heading-serif text-3xl font-semibold text-espresso mb-4">
+          Page Not Found
+        </h1>
+        <p className="text-taupe mb-8 max-w-md mx-auto">
+          Looks like this design has wandered away. Let's guide you back to our beautiful collections.
+        </p>
+        <div className="flex flex-wrap justify-center gap-4">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 bg-espresso text-ivory px-6 py-3 text-sm font-sans font-medium hover:bg-espresso/90 transition-colors"
+          >
+            Return Home
+          </Link>
+          <Link
+            to="/collections"
+            className="inline-flex items-center gap-2 border border-espresso text-espresso px-6 py-3 text-sm font-sans font-medium hover:bg-espresso hover:text-ivory transition-colors"
+          >
+            Browse Collections
+          </Link>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

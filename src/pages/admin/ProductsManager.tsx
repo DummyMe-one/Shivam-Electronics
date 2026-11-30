@@ -7,27 +7,17 @@ import type { Product } from '../../types/electronics';
 export default function ProductsManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
   useEffect(() => {
-    void loadProducts();
+    loadProducts();
   }, []);
 
   const loadProducts = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await productsApi.getAllForAdmin();
-      if (res.success && res.data) {
-        setProducts(res.data);
-      } else {
-        setError(res.error ?? 'Unable to load products.');
-      }
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load products.');
-    } finally {
-      setLoading(false);
+    const res = await productsApi.getAll();
+    if (res.success && res.data) {
+      setProducts(res.data);
     }
+    setLoading(false);
   };
 
   const handleDelete = async (id: string) => {
@@ -64,12 +54,7 @@ export default function ProductsManager() {
         </Link>
       </div>
 
-      {error ? (
-        <div className="rounded-xl border border-danger/30 bg-white p-8 text-center" role="alert">
-          <p className="mb-4 text-sm text-danger">{error}</p>
-          <button type="button" className="btn btn-outline" onClick={() => void loadProducts()}>Try again</button>
-        </div>
-      ) : products.length === 0 ? (
+      {products.length === 0 ? (
         <div className="bg-white rounded-xl p-12 border border-border text-center">
           <Package size={48} className="mx-auto text-text-muted mb-4" />
           <h3 className="text-xl font-bold text-text mb-2">No Products Yet</h3>
